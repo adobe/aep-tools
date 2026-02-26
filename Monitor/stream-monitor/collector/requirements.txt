@@ -1,0 +1,6 @@
+requests
+influxdb-client
+python-dateutil
+schedule
+PyJWT
+cryptography

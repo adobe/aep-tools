@@ -1,0 +1,12 @@
+apiVersion: 1
+
+providers:
+  - name: 'AEP Metrics'
+    orgId: 1
+    folder: 'AEP'
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: true

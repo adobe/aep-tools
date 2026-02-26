@@ -1,0 +1,186 @@
+{
+  "uid": "aep-overview",
+  "title": "AEP — Overview",
+  "timezone": "UTC",
+  "schemaVersion": 38,
+  "version": 6,
+  "editable": true,
+  "refresh": "30s",
+  "tags": ["aep", "influxdb", "flux"],
+  "time": { "from": "now-24h", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "type": "query",
+        "name": "datasetId",
+        "label": "Dataset",
+        "datasource": { "type": "influxdb", "uid": "influxdb-v2" },
+        "query": "import \"influxdata/influxdb/schema\"\nschema.tagValues(\n  bucket: v.bucket,\n  tag: \"datasetId\",\n  predicate: (r) => r._measurement == \"aep_ingestion_metrics\" and r.metric == \"adobe.aep.dataflow.cdp.request.rps\"\n)",
+        "refresh": 2,
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": false,
+        "sort": 1,
+        "hide": 0
+      },
+      {
+        "type": "query",
+        "name": "segmentId",
+        "label": "Segment",
+        "datasource": { "type": "influxdb", "uid": "influxdb-v2" },
+        "query": "import \"influxdata/influxdb/schema\"\nsegIds1 = schema.tagValues(bucket: v.bucket, tag: \"segmentId\")\nsegIds2 = schema.tagValues(bucket: v.bucket, tag: \"segmentid\")\nunion(tables: [segIds1, segIds2])",
+        "refresh": 2,
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": false,
+        "sort": 1,
+        "hide": 0
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Global Streaming RPS (All Datasets Combined)",
+      "datasource": { "type": "influxdb", "uid": "influxdb-v2" },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "flux",
+          "query": "from(bucket: v.bucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r[\"_measurement\"] == \"aep_ingestion_metrics\")\n  |> filter(fn: (r) => r[\"_field\"] == \"value\")\n  |> filter(fn: (r) => r[\"metric\"] == \"adobe.aep.dataflow.cdp.request.rps\")\n  |> filter(fn: (r) => not exists r[\"datasetId\"])\n  |> aggregateWindow(every: 1m, fn: sum, createEmpty: false)\n  |> yield(name: \"global-rps\")"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "reqps", "decimals": 2 } },
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 0 }
+    },
+    {
+      "id": 200,
+      "type": "row",
+      "title": "📈 Per-Dataset RPS (Dataset filter applies to panel below)",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 9 },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Per-Dataset Streaming RPS (Breakdown by Dataset) - Filtered by Dataset Selector",
+      "datasource": { "type": "influxdb", "uid": "influxdb-v2" },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "flux",
+          "query": "from(bucket: v.bucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r[\"_measurement\"] == \"aep_ingestion_metrics\")\n  |> filter(fn: (r) => r[\"_field\"] == \"value\")\n  |> filter(fn: (r) => r[\"metric\"] == \"adobe.aep.dataflow.cdp.request.rps\")\n  |> filter(fn: (r) => exists r[\"datasetId\"])\n  |> filter(fn: (r) => r.datasetId =~ /^${datasetId:regex}$/)\n  |> aggregateWindow(every: 1m, fn: sum, createEmpty: false)\n  |> keep(columns: [\"_time\", \"_value\", \"datasetId\"])\n  |> yield(name: \"per-dataset-rps\")"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "decimals": 2,
+          "custom": {
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": true
+          }
+        }
+      },
+      "options": {
+        "legend": {
+          "calcs": ["mean", "lastNotNull", "max"],
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 10 }
+    },
+    {
+      "id": 100,
+      "type": "row",
+      "title": "📊 Segmentation Metrics (Segment filter applies to panels below)",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 20 },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "AEP metrics (qualified vs disqualified)",
+      "datasource": { "type": "influxdb", "uid": "influxdb-v2" },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "flux",
+          "query": "from(bucket: v.bucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r[\"_measurement\"] == \"aep_metrics\")\n  |> filter(fn: (r) => r[\"_field\"] == \"value\")\n  |> filter(fn: (r) => r.segmentId =~ /^${segmentId:regex}$/ or r.segmentid =~ /^${segmentId:regex}$/)\n  |> aggregateWindow(every: 1h, fn: sum, createEmpty: false)\n  |> keep(columns: [\"_time\", \"_value\", \"segmentId\", \"segmentid\", \"metric\"])\n  |> yield(name: \"sum\")"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "none", "decimals": 0 } },
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 21 }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Qualified (sum/hour)",
+      "datasource": { "type": "influxdb", "uid": "influxdb-v2" },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "flux",
+          "query": "from(bucket: v.bucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r[\"_measurement\"] == \"aep_metrics\")\n  |> filter(fn: (r) => r[\"_field\"] == \"value\")\n  |> filter(fn: (r) => r[\"metric\"] == \"timeseries.profileservice.streaming.segmentation.segment.profiles.qualified\")\n  |> filter(fn: (r) => r.segmentId =~ /^${segmentId:regex}$/ or r.segmentid =~ /^${segmentId:regex}$/)\n  |> aggregateWindow(every: 1h, fn: sum, createEmpty: false)\n  |> keep(columns: [\"_time\", \"_value\", \"segmentId\", \"segmentid\"])\n  |> yield(name: \"sum\")"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "none", "decimals": 0 } },
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 30 }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Disqualified timers (sum/hour)",
+      "datasource": { "type": "influxdb", "uid": "influxdb-v2" },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "flux",
+          "query": "from(bucket: v.bucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r[\"_measurement\"] == \"aep_metrics\")\n  |> filter(fn: (r) => r[\"_field\"] == \"value\")\n  |> filter(fn: (r) => r[\"metric\"] == \"timeseries.profileservice.streaming.segmentation.segment.timers.profiles.disqualified\")\n  |> filter(fn: (r) => r.segmentId =~ /^${segmentId:regex}$/ or r.segmentid =~ /^${segmentId:regex}$/)\n  |> aggregateWindow(every: 1h, fn: sum, createEmpty: false)\n  |> keep(columns: [\"_time\", \"_value\", \"segmentId\", \"segmentid\"])\n  |> yield(name: \"sum\")"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "none", "decimals": 0 } },
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 39 }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Disqualified (sum/hour)",
+      "datasource": { "type": "influxdb", "uid": "influxdb-v2" },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "flux",
+          "query": "from(bucket: v.bucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r[\"_measurement\"] == \"aep_metrics\")\n  |> filter(fn: (r) => r[\"_field\"] == \"value\")\n  |> filter(fn: (r) => r[\"metric\"] == \"timeseries.profileservice.streaming.segmentation.segment.profiles.disqualified\")\n  |> filter(fn: (r) => r.segmentId =~ /^${segmentId:regex}$/ or r.segmentid =~ /^${segmentId:regex}$/)\n  |> aggregateWindow(every: 1h, fn: sum, createEmpty: false)\n  |> keep(columns: [\"_time\", \"_value\", \"segmentId\", \"segmentid\"])\n  |> yield(name: \"sum\")"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "none", "decimals": 0 } },
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 48 }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Qualified timers (sum/hour)",
+      "datasource": { "type": "influxdb", "uid": "influxdb-v2" },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "flux",
+          "query": "from(bucket: v.bucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r[\"_measurement\"] == \"aep_metrics\")\n  |> filter(fn: (r) => r[\"_field\"] == \"value\")\n  |> filter(fn: (r) => r[\"metric\"] == \"timeseries.profileservice.streaming.segmentation.segment.timers.profiles.qualified\")\n  |> filter(fn: (r) => r.segmentId =~ /^${segmentId:regex}$/ or r.segmentid =~ /^${segmentId:regex}$/)\n  |> aggregateWindow(every: 1h, fn: sum, createEmpty: false)\n  |> keep(columns: [\"_time\", \"_value\", \"segmentId\", \"segmentid\"])\n  |> yield(name: \"sum\")"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "none", "decimals": 0 } },
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 57 }
+    }
+  ]
+}

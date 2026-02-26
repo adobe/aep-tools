@@ -1,0 +1,16 @@
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: email
+    receivers:
+      - uid: email_receiver
+        type: email
+        disableResolveMessage: false
+        settings:
+          addresses: example@org.com
+
+policies:
+  - orgId: 1
+    receiver: email
+    routes: []
